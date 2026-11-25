@@ -25,6 +25,7 @@ import {
   analyzeVideoOcr,
   createDynamicArea,
   getProcessingFrameUrl,
+  getProcessingStreamUrl,
   startVideoSessionWithToken,
 } from '../services/parkingService';
 import StatCard from '../components/ui/StatCard';
@@ -41,10 +42,10 @@ import type {
 type WorkflowStep = 'upload' | 'ocr' | 'confirm' | 'calibrate' | 'monitoring';
 
 const STEPS: { key: WorkflowStep; number: number; label: string }[] = [
-  { key: 'upload',     number: 1, label: 'Upload Video' },
-  { key: 'ocr',        number: 2, label: 'Identifikasi Tiang' },
-  { key: 'confirm',    number: 3, label: 'Konfirmasi Area' },
-  { key: 'calibrate',  number: 4, label: 'Atur Slot Parkir' },
+  { key: 'upload', number: 1, label: 'Upload Video' },
+  { key: 'ocr', number: 2, label: 'Identifikasi Tiang' },
+  { key: 'confirm', number: 3, label: 'Konfirmasi Area' },
+  { key: 'calibrate', number: 4, label: 'Atur Slot Parkir' },
   { key: 'monitoring', number: 5, label: 'Monitoring Okupansi' },
 ];
 
@@ -74,7 +75,7 @@ export default function DashboardPage() {
 
   // Load existing areas from DB
   useEffect(() => {
-    void getAreas().then(setExistingAreas).catch(() => {});
+    void getAreas().then(setExistingAreas).catch(() => { });
   }, []);
 
   // Sync if CV processing is already running on page load
@@ -112,7 +113,7 @@ export default function DashboardPage() {
       setCurrentStep('ocr');
       setOcrLoading(true);
 
-      const ocrData = await analyzeVideoOcr(meta.token, 8);
+      const ocrData = await analyzeVideoOcr(meta.token, 4);
       setOcrResult(ocrData);
       setCurrentStep('confirm');
     } catch (err) {
@@ -196,7 +197,7 @@ export default function DashboardPage() {
         <div>
           <p className="text-sm font-semibold text-zinc-800">Backend Tidak Dapat Dijangkau</p>
           <p className="text-xs text-zinc-500 mt-1 max-w-sm">
-            Pastikan Flask backend berjalan di <code className="text-xs bg-zinc-100 px-1 rounded">localhost:5000</code>.
+            Pastikan Flask backend berjalan di <code className="text-xs bg-zinc-100 px-1 rounded">192.168.1.11:5000</code>.
           </p>
         </div>
         <button
@@ -216,7 +217,7 @@ export default function DashboardPage() {
   const diketahui = s.slot_kosong + s.slot_terisi;
 
   const isRunning = cvStatus?.is_running ?? false;
-  const progress  = cvStatus?.progress_pct ?? 0;
+  const progress = cvStatus?.progress_pct ?? 0;
   const frameCount = cvStatus?.frame_count ?? 0;
   const totalFrames = cvStatus?.total_frames ?? 0;
 
@@ -261,22 +262,20 @@ export default function DashboardPage() {
             return (
               <div
                 key={step.key}
-                className={`flex items-center gap-2 p-2 rounded-lg border text-xs transition-colors ${
-                  isCurrent
+                className={`flex items-center gap-2 p-2 rounded-lg border text-xs transition-colors ${isCurrent
                     ? 'bg-zinc-900 border-zinc-900 text-white font-medium'
                     : isDone
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                    : 'bg-zinc-50 border-zinc-200 text-zinc-400'
-                }`}
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-zinc-50 border-zinc-200 text-zinc-400'
+                  }`}
               >
                 <span
-                  className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 ${
-                    isCurrent
+                  className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 ${isCurrent
                       ? 'bg-white text-zinc-900'
                       : isDone
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-zinc-200 text-zinc-600'
-                  }`}
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-zinc-200 text-zinc-600'
+                    }`}
                 >
                   {isDone ? '✓' : step.number}
                 </span>
@@ -308,7 +307,7 @@ export default function DashboardPage() {
                 Mulai Pemantauan Parkir Pakuwon Mall Jogja
               </h3>
               <p className="text-xs text-zinc-500 max-w-md mx-auto leading-relaxed">
-                Setiap video memiliki tata letak dan penanda blok yang unik. Unggah video rekaman parkir Anda untuk dianalisis oleh OCR dan dipantau menggunakan Computer Vision (YOLOv8).
+                Setiap video memiliki tata letak dan penanda blok yang unik. Unggah video rekaman parkir Anda untuk dianalisis oleh OCR dan dipantau menggunakan Computer Vision (YOLO11).
               </p>
             </div>
 
@@ -350,7 +349,7 @@ export default function DashboardPage() {
             <input
               ref={fileInputRef}
               type="file"
-              accept="video/*"
+              accept="video/*,video/quicktime,video/mp4,.mov,.MOV,.mp4,.MP4,.avi,.mkv,.webm"
               className="hidden"
               onChange={handleFileChange}
             />
@@ -411,6 +410,8 @@ export default function DashboardPage() {
         <div className="space-y-4">
           <SlotCalibrationEditor
             file={selectedFile}
+            frameImage={ocrResult?.best_frame_orig_b64 || ocrResult?.best_frame_b64}
+            videoToken={videoMeta?.token}
             activeArea={activeArea}
             existingSlots={areaSlots}
             onStart={handleStartProcessing}
@@ -477,7 +478,7 @@ export default function DashboardPage() {
                       Pemantauan Video Real-Time ({activeArea?.nama_area ?? 'Pakuwon Mall Jogja'})
                     </h3>
                     <p className="text-[11px] text-zinc-500">
-                      Deteksi YOLOv8 & status slot (Hijau = Kosong, Merah = Terisi, Abu-abu = Belum Diketahui)
+                      Deteksi YOLO11 & status slot (Hijau = Kosong, Merah = Terisi, Abu-abu = Belum Diketahui)
                     </p>
                   </div>
                 </div>
@@ -515,19 +516,20 @@ export default function DashboardPage() {
                 </div>
               </div>
 
-              {/* Video Frame Display */}
+              {/* Video Frame Display (Live MJPEG Stream saat aktif, Static Frame saat berhenti) */}
               <div className="relative aspect-video bg-zinc-950 flex items-center justify-center overflow-hidden">
-                {cvStatus?.has_frame ? (
+                {isRunning ? (
+                  <img
+                    src={getProcessingStreamUrl()}
+                    alt="Live stream pemantauan deteksi slot parkir"
+                    className="w-full h-full object-contain"
+                  />
+                ) : cvStatus?.has_frame ? (
                   <img
                     src={getProcessingFrameUrl(frameCount)}
                     alt="Frame pemantauan deteksi slot parkir"
                     className="w-full h-full object-contain"
                   />
-                ) : isRunning ? (
-                  <div className="text-center p-6 text-zinc-400 space-y-2">
-                    <Loader2 size={32} className="animate-spin mx-auto text-blue-400" />
-                    <p className="text-sm">Menyiapkan frame deteksi YOLOv8...</p>
-                  </div>
                 ) : (
                   <div className="text-center p-6 text-zinc-500 space-y-1">
                     <Film size={32} className="mx-auto text-zinc-600" />

@@ -1,5 +1,5 @@
 // ============================================================
-// API SERVICE — Koneksi ke Flask Backend (localhost:5000)
+// API SERVICE — Koneksi ke Flask Backend (192.168.1.11:5000)
 // Jika backend offline, beberapa fungsi mengembalikan data
 // fallback kosong agar dashboard tidak menampilkan hasil deteksi buatan.
 // ============================================================
@@ -16,9 +16,10 @@ import type {
   OcrAnalysisResult,
   CreateDynamicAreaPayload,
   DynamicSlotItem,
+  AutoDetectSlotsResult,
 } from '../types/parking';
 
-const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:5000';
+const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://192.168.1.11:5000';
 
 // ─── Helper fetch ────────────────────────────────────────────
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
@@ -29,9 +30,7 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
       ...options,
       signal: options?.signal ?? AbortSignal.timeout(5000),
     });
-  } catch (error) {
-    if (error instanceof Error && error.name === 'TimeoutError') {
-      throw new Error('Backend tidak merespons dalam 5 detik. Periksa Flask dan koneksi jaringan.');
+  } catch (error) {  Periksa Flask dan koneksi jaringan.');
     }
     throw error;
   }
@@ -66,6 +65,10 @@ export async function saveSlotPolygon(idSlot: number, polygon: number[][]): Prom
 
 export function getProcessingFrameUrl(frameCount: number): string {
   return `${BASE_URL}/api/sessions/frame?frame=${frameCount}`;
+}
+
+export function getProcessingStreamUrl(): string {
+  return `${BASE_URL}/api/sessions/stream`;
 }
 
 // ─── EP-07: GET /api/summary ────────────────────────────────
@@ -130,14 +133,14 @@ const SETTINGS_KEY = 'sp_settings';
 
 const DEFAULT_SETTINGS: SystemSettings = {
   systemName: 'Smart Parking – Pakuwon Mall Jogja',
-  location:   'Pakuwon Mall Jogja, Jl. Ring Road Utara, Yogyakarta',
-  version:    '2.0.0',
+  location: 'Pakuwon Mall Jogja, Jl. Ring Road Utara, Yogyakarta',
+  version: '2.0.0',
   cvSettings: {
-    confThreshold:    0.40,
+    confThreshold: 0.40,
     overlapThreshold: 0.30,
-    nFrameSkip:       5,
-    kConsistency:     3,
-    pollingInterval:  3,
+    nFrameSkip: 5,
+    kConsistency: 3,
+    pollingInterval: 3,
   },
 };
 
@@ -253,4 +256,16 @@ export async function startVideoSessionWithToken(
 
 export async function getOcrStatus(): Promise<{ available: boolean; engine: string }> {
   return apiFetch<{ available: boolean; engine: string }>('/api/ocr/status');
+}
+
+export async function autoDetectSlots(
+  token: string,
+  prefix?: string,
+  idArea?: number,
+  timestamp?: number,
+): Promise<AutoDetectSlotsResult> {
+  return apiFetch<AutoDetectSlotsResult>(`/api/videos/${token}/auto-detect-slots`, {
+    method: 'POST',
+    body: JSON.stringify({ prefix, id_area: idArea, timestamp }),
+  });
 }

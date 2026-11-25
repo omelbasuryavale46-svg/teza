@@ -10,7 +10,7 @@ import logging
 import uuid
 import atexit
 from io import BytesIO
-from flask import Flask, request, jsonify, send_file
+from flask import Flask, request, jsonify, send_file, Response
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
 
@@ -47,7 +47,16 @@ def _register_video(token: str, path: str, filename: str, meta: dict) -> None:
 
 def _get_registered_video(token: str) -> dict | None:
     with _VIDEO_REGISTRY_LOCK:
-        return _VIDEO_REGISTRY.get(token)
+        if token in _VIDEO_REGISTRY:
+            return _VIDEO_REGISTRY[token]
+        import glob
+        matches = glob.glob(os.path.join(UPLOAD_FOLDER, f"{token}_*"))
+        if matches:
+            v_path = matches[0]
+            f_name = os.path.basename(v_path).split("_", 1)[1]
+            _VIDEO_REGISTRY[token] = {"path": v_path, "filename": f_name}
+            return _VIDEO_REGISTRY[token]
+        return None
 
 def allowed_file(filename: str) -> bool:
     return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
@@ -268,6 +277,36 @@ def api_session_frame():
     return send_file(BytesIO(frame), mimetype="image/jpeg", max_age=0)
 
 
+def _generate_mjpeg_stream():
+    event = cv.get_latest_frame_event()
+    while True:
+        state = cv.get_processing_state()
+        if not state["is_running"]:
+            frame = cv.get_latest_frame()
+            if frame is not None:
+                yield (b'--frame\r\n'
+                       b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
+            break
+        # Tunggu notifikasi frame baru dari GPU CV engine secara instan tanpa delay polling
+        event.wait(timeout=0.06)
+        event.clear()
+        frame = cv.get_latest_frame()
+        if frame is not None:
+            yield (b'--frame\r\n'
+                   b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
+
+
+@app.route("/api/sessions/stream", methods=["GET"])
+def api_session_stream():
+    """
+    Live MJPEG video stream (25-30 FPS) untuk tampilan real-time tanpa delay polling.
+    """
+    return Response(
+        _generate_mjpeg_stream(),
+        mimetype="multipart/x-mixed-replace; boundary=frame"
+    )
+
+
 @app.route("/api/settings/cv", methods=["GET"])
 def api_get_cv_settings():
     return ok(cv.get_cv_settings())
@@ -421,12 +460,70 @@ def api_video_frame(token: str):
     if not info:
         return err("Token video tidak ditemukan.", 404)
     frame_idx = int(request.args.get("idx", 0))
-    b64 = ocr.get_video_frame_b64(info["path"], frame_idx)
+    time_arg = request.args.get("time") or request.args.get("t")
+    time_sec = None
+    if time_arg is not None:
+        try:
+            time_sec = float(time_arg)
+        except (ValueError, TypeError):
+            time_sec = None
+
+    b64 = ocr.get_video_frame_b64(info["path"], frame_idx=frame_idx, time_sec=time_sec)
     if not b64:
         return err("Frame tidak dapat diambil.", 404)
     import base64
     jpeg_bytes = base64.b64decode(b64)
     return send_file(BytesIO(jpeg_bytes), mimetype="image/jpeg", max_age=0)
+
+
+# ── V4: POST /api/videos/<token>/auto-detect-slots — Deteksi Slot Otomatis AI ──
+@app.route("/api/videos/<token>/auto-detect-slots", methods=["POST"])
+def api_auto_detect_slots(token: str):
+    """
+    Deteksi cerdas otomatis menggunakan YOLO11 untuk memetakan slot parkir
+    (mobil terparkir = slot terisi, celah kosong = slot kosong).
+    """
+    info = _get_registered_video(token)
+    if not info:
+        return err("Token video tidak ditemukan.", 404)
+
+    body = request.get_json(silent=True) or {}
+    prefix = body.get("prefix", "P-")
+    id_area = body.get("id_area")
+    timestamp_arg = body.get("timestamp")
+    timestamp = None
+    if timestamp_arg is not None:
+        try:
+            timestamp = float(timestamp_arg)
+        except (ValueError, TypeError):
+            timestamp = None
+
+    try:
+        slots = cv.auto_detect_parking_slots(info["path"], prefix=prefix, timestamp=timestamp)
+        if id_area:
+            db_slots = [
+                {
+                    "nomor_slot": s["nomor_slot"],
+                    "koordinat_poligon": s["points"],
+                    "status_terkini": s["status"],
+                }
+                for s in slots
+            ]
+            db.create_slots_batch(int(id_area), db_slots)
+
+        terisi = sum(1 for s in slots if s["status"] == "terisi")
+        kosong = sum(1 for s in slots if s["status"] == "kosong")
+
+        return ok({
+            "slots": slots,
+            "total": len(slots),
+            "terisi": terisi,
+            "kosong": kosong,
+        })
+    except Exception as e:
+        logger.exception("Gagal deteksi otomatis slot parkir")
+        return err(f"Gagal mendeteksi slot otomatis: {str(e)}", 500)
+
 
 
 # ── A1: POST /api/areas/dynamic — Buat area parkir baru ──────

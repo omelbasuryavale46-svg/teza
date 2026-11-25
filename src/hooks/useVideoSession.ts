@@ -23,7 +23,8 @@ interface UseVideoSessionReturn {
   refreshStatus: () => void;
 }
 
-const POLL_INTERVAL_MS = 2000; // poll status CV setiap 2 detik
+const IDLE_POLL_INTERVAL_MS = 2000;
+const ACTIVE_POLL_INTERVAL_MS = 600;
 
 export function useVideoSession(): UseVideoSessionReturn {
   const [status,     setStatus]     = useState<ProcessingStatus | null>(null);
@@ -56,19 +57,20 @@ export function useVideoSession(): UseVideoSessionReturn {
     }
   }, []);
 
-  // Polling status pemrosesan
+  // Polling status pemrosesan: responsif 600ms saat video aktif berjalan, 2000ms saat idle
   useEffect(() => {
     void fetchStatus();
     void fetchSessions();
 
+    const intervalMs = status?.is_running ? ACTIVE_POLL_INTERVAL_MS : IDLE_POLL_INTERVAL_MS;
     pollRef.current = setInterval(() => {
       void fetchStatus();
-    }, POLL_INTERVAL_MS);
+    }, intervalMs);
 
     return () => {
       if (pollRef.current) clearInterval(pollRef.current);
     };
-  }, [fetchStatus, fetchSessions]);
+  }, [fetchStatus, fetchSessions, status?.is_running]);
 
   const start = useCallback(async (file: File, idArea?: number) => {
     setIsStarting(true);

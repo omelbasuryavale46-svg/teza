@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useVideoSession } from '../../hooks/useVideoSession';
 import { formatProgress } from '../../utils/helpers';
-import { getProcessingFrameUrl } from '../../services/parkingService';
+import { getProcessingFrameUrl, getProcessingStreamUrl } from '../../services/parkingService';
 import type { AreaParkir, ParkingSlot } from '../../types/parking';
 import SlotCalibrationEditor from './SlotCalibrationEditor';
 
@@ -77,7 +77,13 @@ export default function VideoProcessorPanel({ areas = [], slots }: VideoProcesso
         <div className="absolute bottom-3 left-3 w-6 h-6 border-b-2 border-l-2 border-zinc-300 rounded-bl" />
         <div className="absolute bottom-3 right-3 w-6 h-6 border-b-2 border-r-2 border-zinc-300 rounded-br" />
 
-        {status?.has_frame && !selectedFile ? (
+        {isRunning ? (
+          <img
+            src={getProcessingStreamUrl()}
+            alt="Live stream pemantauan deteksi kendaraan dan batas slot"
+            className="absolute inset-0 h-full w-full object-contain"
+          />
+        ) : status?.has_frame && !selectedFile ? (
           <img
             src={getProcessingFrameUrl(frameCount)}
             alt="Frame video dengan hasil deteksi kendaraan dan batas slot"
@@ -182,7 +188,7 @@ export default function VideoProcessorPanel({ areas = [], slots }: VideoProcesso
       <input
         ref={fileInputRef}
         type="file"
-        accept="video/*"
+        accept="video/*,video/quicktime,video/mp4,.mov,.MOV,.mp4,.MP4,.avi,.mkv,.webm"
         className="hidden"
         onChange={handleFileChange}
       />

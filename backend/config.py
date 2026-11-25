@@ -16,9 +16,9 @@ DB_PASSWORD = os.getenv("DB_PASSWORD", "")
 DB_NAME     = os.getenv("DB_NAME",     "smart_parking_db")
 
 # ─── Computer Vision ─────────────────────────────────────────
-YOLO_MODEL         = os.getenv("YOLO_MODEL",         "yolov8n.pt")
-CONF_THRESHOLD     = float(os.getenv("CONF_THRESHOLD",     "0.40"))
-OVERLAP_THRESHOLD  = float(os.getenv("OVERLAP_THRESHOLD",  "0.30"))
+YOLO_MODEL         = os.getenv("YOLO_MODEL",         "yolo11s.pt")
+CONF_THRESHOLD     = float(os.getenv("CONF_THRESHOLD",     "0.25"))
+OVERLAP_THRESHOLD  = float(os.getenv("OVERLAP_THRESHOLD",  "0.35"))
 N_FRAME_SKIP       = int(os.getenv("N_FRAME_SKIP",         "5"))
 K_CONSISTENCY      = int(os.getenv("K_CONSISTENCY",        "3"))
 

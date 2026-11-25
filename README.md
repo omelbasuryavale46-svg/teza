@@ -54,7 +54,7 @@ Edit `backend/.env` untuk kredensial MySQL lokal. Kata sandi tidak disimpan di s
 python app.py
 ```
 
-Flask berjalan pada `http://localhost:5000`. Model default `yolov8n.pt` akan diambil oleh Ultralytics saat pemakaian pertama; sediakan koneksi internet untuk unduhan awal, atau atur `YOLO_MODEL` ke file bobot lokal.
+Flask berjalan pada `http://192.168.1.11:5000`. Model default `yolov8n.pt` akan diambil oleh Ultralytics saat pemakaian pertama; sediakan koneksi internet untuk unduhan awal, atau atur `YOLO_MODEL` ke file bobot lokal.
 
 ## Frontend
 
@@ -65,7 +65,7 @@ npm install
 npm run dev
 ```
 
-Buka URL Vite yang dicetak terminal, biasanya `http://localhost:5173`. URL API default adalah `http://localhost:5000`; dapat diganti dengan `VITE_API_URL`.
+Buka URL Vite yang dicetak terminal, biasanya `http://localhost:5173`. URL API default adalah `http://192.168.1.11:5000`; dapat diganti dengan `VITE_API_URL`.
 
 ## Demo Video
 

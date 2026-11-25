@@ -9,12 +9,15 @@ import {
   Plus,
   Trash2,
   MapPin,
+  Sparkles,
 } from 'lucide-react';
-import { createSlotsBatch, saveSlotPolygon } from '../../services/parkingService';
-import type { AreaParkir, ParkingSlot, DynamicSlotItem } from '../../types/parking';
+import { autoDetectSlots, createSlotsBatch, saveSlotPolygon } from '../../services/parkingService';
+import type { AreaParkir, ParkingSlot, DynamicSlotItem, SlotStatus } from '../../types/parking';
 
 interface SlotCalibrationEditorProps {
   file: File;
+  frameImage?: string;
+  videoToken?: string;
   activeArea?: AreaParkir | null;
   areas?: AreaParkir[];
   slots?: ParkingSlot[];
@@ -28,10 +31,13 @@ interface LocalSlot {
   nomor_slot: string;
   points: number[][];
   saved: boolean;
+  status?: SlotStatus;
 }
 
 export default function SlotCalibrationEditor({
   file,
+  frameImage,
+  videoToken,
   activeArea,
   areas = [],
   slots = [],
@@ -40,6 +46,8 @@ export default function SlotCalibrationEditor({
   onSlotsSaved,
 }: SlotCalibrationEditorProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const isMov = file.name.toLowerCase().endsWith('.mov');
+  const [useImageFallback, setUseImageFallback] = useState<boolean>(() => isMov && Boolean(frameImage));
 
   // Jika activeArea tidak dioper secara langsung, gunakan areas[0] atau null
   const [selectedAreaId, setSelectedAreaId] = useState<number | undefined>(
@@ -91,6 +99,65 @@ export default function SlotCalibrationEditor({
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  const [isAutoDetecting, setIsAutoDetecting] = useState<boolean>(false);
+  const autoDetectRanRef = useRef(false);
+
+  const handleAutoDetect = async () => {
+    if (!videoToken) {
+      setError('Token video tidak ditemukan untuk menjalankan deteksi otomatis.');
+      return;
+    }
+    setIsAutoDetecting(true);
+    setError(null);
+    setSuccessMsg(null);
+    const targetTime = videoRef.current ? videoRef.current.currentTime : (currentTime || 0);
+    try {
+      const res = await autoDetectSlots(videoToken, blockPrefix, effectiveArea?.id_area, targetTime);
+      if (res.slots && res.slots.length > 0) {
+        const detectedLocalSlots: LocalSlot[] = res.slots.map((s) => ({
+          nomor_slot: s.nomor_slot,
+          points: s.points,
+          saved: true,
+          status: s.status,
+        }));
+        setSlotList(detectedLocalSlots);
+        setSelectedSlotIndex(0);
+        const timeInfo = ` pada posisi ${Math.floor(targetTime / 60).toString().padStart(2, '0')}:${Math.floor(targetTime % 60).toString().padStart(2, '0')}`;
+        setSuccessMsg(`✨ YOLO11 Berhasil Memetakan: ${res.total} Slot (${res.kosong} Kosong 🟩, ${res.terisi} Terisi 🟥)${timeInfo}`);
+        if (onSlotsSaved) onSlotsSaved();
+      } else {
+        setError('AI belum mendeteksi kendaraan atau slot yang jelas pada video.');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mendeteksi slot otomatis.');
+    } finally {
+      setIsAutoDetecting(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!autoDetectRanRef.current && videoToken) {
+      const hasDrawnSlots = slotList.some((s) => s.points.length >= 3);
+      if (!hasDrawnSlots) {
+        autoDetectRanRef.current = true;
+        void handleAutoDetect();
+      }
+    }
+  }, [videoToken]);
+
+  const toggleSlotStatus = (idx: number, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setSlotList((prev) => {
+      const copy = [...prev];
+      const s = copy[idx];
+      if (s) {
+        const nextStatus = s.status === 'terisi' ? 'kosong' : 'terisi';
+        copy[idx] = { ...s, status: nextStatus, saved: false };
+      }
+      return copy;
+    });
+  };
+
   useEffect(() => {
     const url = URL.createObjectURL(file);
     if (videoRef.current) videoRef.current.src = url;
@@ -127,7 +194,7 @@ export default function SlotCalibrationEditor({
   // Klik pada canvas video untuk menandai titik poligon
   const addPoint = (event: React.MouseEvent<SVGSVGElement>) => {
     if (!dimensions.width || !dimensions.height) return;
-    if (videoRef.current && !videoRef.current.paused) {
+    if (!useImageFallback && videoRef.current && !videoRef.current.paused) {
       setError('Jeda video terlebih dahulu sebelum menandai titik slot.');
       return;
     }
@@ -205,6 +272,7 @@ export default function SlotCalibrationEditor({
       const slotsPayload: DynamicSlotItem[] = slotList.map((s) => ({
         nomor_slot: s.nomor_slot,
         koordinat_poligon: s.points.length >= 3 ? s.points : null,
+        status_terkini: s.status ?? 'unknown',
       }));
 
       await createSlotsBatch(effectiveArea.id_area, slotsPayload);
@@ -242,7 +310,7 @@ export default function SlotCalibrationEditor({
     }
   };
 
-  // Jalankan pemrosesan video YOLOv8
+  // Jalankan pemrosesan video YOLO11
   const handleStartProcessing = async () => {
     const calibratedSlots = slotList.filter((s) => s.points.length >= 3);
     if (calibratedSlots.length === 0) {
@@ -277,6 +345,27 @@ export default function SlotCalibrationEditor({
         </div>
 
         <div className="flex items-center gap-2">
+          {videoToken && (
+            <button
+              type="button"
+              onClick={handleAutoDetect}
+              disabled={isAutoDetecting}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-all disabled:opacity-60"
+            >
+              {isAutoDetecting ? (
+                <>
+                  <Loader2 size={13} className="animate-spin" />
+                  <span>AI Sedang Memetakan...</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles size={13} className="text-amber-300" />
+                  <span>✨ Deteksi Otomatis oleh AI</span>
+                </>
+              )}
+            </button>
+          )}
+
           {!activeArea && areas.length > 1 && (
             <select
               value={selectedAreaId ?? ''}
@@ -297,7 +386,7 @@ export default function SlotCalibrationEditor({
             className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 rounded-lg text-xs font-medium transition-colors"
           >
             <Plus size={13} />
-            <span>Tambah Slot</span>
+            <span>Tambah Manual</span>
           </button>
         </div>
       </div>
@@ -307,6 +396,9 @@ export default function SlotCalibrationEditor({
         {slotList.map((slot, idx) => {
           const isSelected = idx === selectedSlotIndex;
           const hasPolygon = slot.points.length >= 3;
+          const isTerisi = slot.status === 'terisi';
+          const isKosong = slot.status === 'kosong';
+
           return (
             <button
               key={`${slot.nomor_slot}-${idx}`}
@@ -314,14 +406,25 @@ export default function SlotCalibrationEditor({
               onClick={() => setSelectedSlotIndex(idx)}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono font-medium border whitespace-nowrap transition-all ${isSelected
                   ? 'bg-zinc-900 text-white border-zinc-900 shadow-sm'
-                  : hasPolygon
-                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
-                    : 'bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50'
+                  : isTerisi
+                    ? 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
+                    : isKosong
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                      : hasPolygon
+                        ? 'bg-blue-50 text-blue-800 border-blue-200 hover:bg-blue-100'
+                        : 'bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50'
                 }`}
             >
               <span>{slot.nomor_slot}</span>
               {hasPolygon && (
-                <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-emerald-400' : 'bg-emerald-600'}`} />
+                <span
+                  onClick={(e) => toggleSlotStatus(idx, e)}
+                  title="Klik untuk ubah Kosong / Terisi"
+                  className={`text-[10px] px-1 py-0.5 rounded cursor-pointer font-sans font-semibold ${isTerisi ? 'bg-red-200 text-red-900' : isKosong ? 'bg-emerald-200 text-emerald-900' : 'bg-zinc-200 text-zinc-700'
+                    }`}
+                >
+                  {isTerisi ? 'Terisi 🟥' : isKosong ? 'Kosong 🟩' : '●'}
+                </span>
               )}
             </button>
           );
@@ -330,21 +433,48 @@ export default function SlotCalibrationEditor({
 
       {/* Interactive Video Canvas for Polygons */}
       <div className="relative mx-auto w-full overflow-hidden rounded-lg bg-zinc-950 border border-zinc-800" style={{ maxWidth: 840 }}>
-        <video
-          ref={videoRef}
-          onLoadedMetadata={(event) => {
-            setDimensions({
-              width: event.currentTarget.videoWidth,
-              height: event.currentTarget.videoHeight,
-            });
-            setDuration(event.currentTarget.duration);
-          }}
-          onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
-          onPlay={() => setIsPlaying(true)}
-          onPause={() => setIsPlaying(false)}
-          controls={false}
-          className="block h-auto w-full select-none"
-        />
+        {useImageFallback ? (
+          <img
+            src={
+              frameImage
+                ? (frameImage.startsWith('data:') ? frameImage : `data:image/jpeg;base64,${frameImage}`)
+                : videoToken
+                  ? `http://192.168.1.11:5000/api/videos/${videoToken}/frame`
+                  : ''
+            }
+            alt="Frame Acuan Kalibrasi Slot"
+            onLoad={(event) => {
+              setDimensions({
+                width: event.currentTarget.naturalWidth,
+                height: event.currentTarget.naturalHeight,
+              });
+            }}
+            className="block h-auto w-full select-none"
+          />
+        ) : (
+          <video
+            ref={videoRef}
+            onLoadedMetadata={(event) => {
+              setDimensions({
+                width: event.currentTarget.videoWidth,
+                height: event.currentTarget.videoHeight,
+              });
+              setDuration(event.currentTarget.duration);
+            }}
+            onError={() => {
+              if (frameImage || videoToken) {
+                setUseImageFallback(true);
+              } else {
+                setError('Browser tidak dapat memutar format video ini (.MOV/HEVC). Frame acuan dari OpenCV akan digunakan.');
+              }
+            }}
+            onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+            onPlay={() => setIsPlaying(true)}
+            onPause={() => setIsPlaying(false)}
+            controls={false}
+            className="block h-auto w-full select-none"
+          />
+        )}
 
         {dimensions.width > 0 && (
           <svg
@@ -353,46 +483,59 @@ export default function SlotCalibrationEditor({
             onClick={addPoint}
             className="absolute inset-0 h-full w-full cursor-crosshair select-none"
           >
-            {/* 1. Gambar semua slot lain yang sudah memiliki polygon (latar semi-transparan hijau) */}
+            {/* 1. Gambar semua slot lain yang sudah memiliki polygon (Hijau = Kosong, Merah = Terisi) */}
             {slotList.map((slot, idx) => {
               if (idx === selectedSlotIndex || slot.points.length < 3) return null;
               const ptsString = slot.points.map(([x, y]) => `${x},${y}`).join(' ');
               const avgX = Math.round(slot.points.reduce((acc, p) => acc + p[0], 0) / slot.points.length);
               const avgY = Math.round(slot.points.reduce((acc, p) => acc + p[1], 0) / slot.points.length);
 
+              const isTerisi = slot.status === 'terisi';
+              const fillColor = isTerisi ? 'rgba(239, 68, 68, 0.32)' : 'rgba(34, 197, 94, 0.30)';
+              const strokeColor = isTerisi ? '#ef4444' : '#22c55e';
+              const badgeText = isTerisi ? `${slot.nomor_slot} ● Terisi` : `${slot.nomor_slot} ● Kosong`;
+
               return (
-                <g key={`other-${slot.nomor_slot}-${idx}`}>
+                <g
+                  key={`other-${slot.nomor_slot}-${idx}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedSlotIndex(idx);
+                  }}
+                  className="cursor-pointer"
+                >
                   <polygon
                     points={ptsString}
-                    fill="rgba(34, 197, 94, 0.2)"
-                    stroke="#16a34a"
-                    strokeWidth={Math.max(1.5, dimensions.width / 600)}
+                    fill={fillColor}
+                    stroke={strokeColor}
+                    strokeWidth={Math.max(2, dimensions.width / 500)}
                   />
+                  {/* Badge Text */}
                   <text
                     x={avgX}
                     y={avgY}
                     fill="#ffffff"
-                    fontSize={Math.max(12, dimensions.width / 55)}
+                    fontSize={Math.max(11, dimensions.width / 60)}
                     fontWeight="bold"
                     textAnchor="middle"
                     dominantBaseline="middle"
-                    className="select-none pointer-events-none drop-shadow"
+                    className="select-none pointer-events-none drop-shadow-[0_1.5px_2px_rgba(0,0,0,0.9)]"
                   >
-                    {slot.nomor_slot}
+                    {badgeText}
                   </text>
                 </g>
               );
             })}
 
-            {/* 2. Gambar slot yang sedang aktif diedit (warna biru/emerald terang dengan titik interaktif) */}
+            {/* 2. Gambar slot yang sedang aktif diedit */}
             {currentSlot && currentSlot.points.length > 0 && (
               <g>
                 {currentSlot.points.length >= 3 && (
                   <polygon
                     points={currentSlot.points.map(([x, y]) => `${x},${y}`).join(' ')}
-                    fill="rgba(59, 130, 246, 0.3)"
-                    stroke="#3b82f6"
-                    strokeWidth={Math.max(2, dimensions.width / 450)}
+                    fill={currentSlot.status === 'terisi' ? 'rgba(239, 68, 68, 0.45)' : 'rgba(34, 197, 94, 0.40)'}
+                    stroke={currentSlot.status === 'terisi' ? '#dc2626' : '#16a34a'}
+                    strokeWidth={Math.max(2.5, dimensions.width / 400)}
                   />
                 )}
                 {/* Garis penghubung titik jika masih < 3 */}
@@ -411,10 +554,10 @@ export default function SlotCalibrationEditor({
                     key={`curr-pt-${ptIdx}`}
                     cx={x}
                     cy={y}
-                    r={Math.max(4, dimensions.width / 220)}
+                    r={Math.max(4.5, dimensions.width / 200)}
                     fill="#ffffff"
-                    stroke="#2563eb"
-                    strokeWidth={2}
+                    stroke={currentSlot.status === 'terisi' ? '#dc2626' : '#2563eb'}
+                    strokeWidth={2.5}
                   />
                 ))}
               </g>
@@ -423,44 +566,53 @@ export default function SlotCalibrationEditor({
         )}
       </div>
 
-      {/* Video Playback Controls */}
-      <div className="flex items-center gap-3 bg-zinc-50 p-2.5 rounded-lg border border-zinc-200">
-        <button
-          type="button"
-          onClick={() => {
-            const video = videoRef.current;
-            if (!video) return;
-            if (video.paused) void video.play();
-            else video.pause();
-          }}
-          className="rounded-md p-1.5 bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-100 transition-colors shadow-sm"
-          aria-label={isPlaying ? 'Jeda video' : 'Putar video'}
-        >
-          {isPlaying ? <Pause size={15} /> : <Play size={15} />}
-        </button>
+      {/* Video Playback Controls or Frame Mode Banner */}
+      {!useImageFallback ? (
+        <div className="flex items-center gap-3 bg-zinc-50 p-2.5 rounded-lg border border-zinc-200">
+          <button
+            type="button"
+            onClick={() => {
+              const video = videoRef.current;
+              if (!video) return;
+              if (video.paused) void video.play();
+              else video.pause();
+            }}
+            className="rounded-md p-1.5 bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-100 transition-colors shadow-sm"
+            aria-label={isPlaying ? 'Jeda video' : 'Putar video'}
+          >
+            {isPlaying ? <Pause size={15} /> : <Play size={15} />}
+          </button>
 
-        <input
-          type="range"
-          min={0}
-          max={duration || 0}
-          step={0.1}
-          value={Math.min(currentTime, duration)}
-          onChange={(event) => {
-            const nextTime = Number(event.target.value);
-            if (videoRef.current) videoRef.current.currentTime = nextTime;
-            setCurrentTime(nextTime);
-          }}
-          className="min-w-0 flex-1 accent-zinc-800"
-          aria-label="Posisi video"
-        />
+          <input
+            type="range"
+            min={0}
+            max={duration || 0}
+            step={0.1}
+            value={Math.min(currentTime, duration)}
+            onChange={(event) => {
+              const nextTime = Number(event.target.value);
+              if (videoRef.current) videoRef.current.currentTime = nextTime;
+              setCurrentTime(nextTime);
+            }}
+            className="min-w-0 flex-1 accent-zinc-800"
+            aria-label="Posisi video"
+          />
 
-        <span className="text-xs font-mono text-zinc-600">
-          {Math.floor(currentTime / 60).toString().padStart(2, '0')}:
-          {Math.floor(currentTime % 60).toString().padStart(2, '0')} /
-          {Math.floor(duration / 60).toString().padStart(2, '0')}:
-          {Math.floor(duration % 60).toString().padStart(2, '0')}
-        </span>
-      </div>
+          <span className="text-xs font-mono text-zinc-600">
+            {Math.floor(currentTime / 60).toString().padStart(2, '0')}:
+            {Math.floor(currentTime % 60).toString().padStart(2, '0')} /
+            {Math.floor(duration / 60).toString().padStart(2, '0')}:
+            {Math.floor(duration % 60).toString().padStart(2, '0')}
+          </span>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between bg-blue-50/80 border border-blue-200/80 p-2.5 rounded-lg text-xs text-blue-800">
+          <div className="flex items-center gap-2">
+            <span className="font-semibold">Mode Kalibrasi Frame Acuan:</span>
+            <span>Video <strong>{file.name}</strong> (.MOV) diproses via frame resolusi penuh OpenCV ({dimensions.width}×{dimensions.height}px). Klik langsung pada frame untuk menandai titik slot parkir.</span>
+          </div>
+        </div>
+      )}
 
       {/* Messages */}
       {error && (
@@ -483,6 +635,19 @@ export default function SlotCalibrationEditor({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {currentSlot && currentSlot.points.length >= 3 && (
+            <button
+              type="button"
+              onClick={() => toggleSlotStatus(selectedSlotIndex)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${currentSlot.status === 'terisi'
+                  ? 'bg-red-50 text-red-700 border-red-300 hover:bg-red-100'
+                  : 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                }`}
+            >
+              <span>Ubah Status: {currentSlot.status === 'terisi' ? 'Terisi 🟥' : 'Kosong 🟩'}</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleUndoPoint}

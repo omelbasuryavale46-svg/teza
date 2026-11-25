@@ -32,20 +32,23 @@ except ImportError:
         "Jalankan: pip install easyocr"
     )
 
+import torch
 _ocr_lock   = threading.Lock()
 _ocr_reader = None   # dimuat sekali, dipakai ulang
 
 
-def _get_reader(languages: list[str] | None = None, gpu: bool = False):
+def _get_reader(languages: list[str] | None = None, gpu: bool | None = None):
     global _ocr_reader
     if not _EASYOCR_AVAILABLE:
         return None
+    use_gpu = torch.cuda.is_available() if gpu is None else gpu
     with _ocr_lock:
         if _ocr_reader is None:
             # Gunakan bahasa Inggris ('en') untuk kombinasi huruf-angka kode tiang
             langs = ['en'] if not languages else languages
-            logger.info(f"[OCR] Menginisialisasi EasyOCR reader (bahasa: {langs}, GPU: {gpu})...")
-            _ocr_reader = _easyocr.Reader(langs, gpu=gpu, verbose=False)
+            dev_str = f"GPU ({torch.cuda.get_device_name(0)})" if use_gpu else "CPU"
+            logger.info(f"[OCR] Menginisialisasi EasyOCR reader pada {dev_str} (bahasa: {langs})...")
+            _ocr_reader = _easyocr.Reader(langs, gpu=use_gpu, verbose=False)
             logger.info("[OCR] EasyOCR reader berhasil dimuat dan siap digunakan.")
     return _ocr_reader
 
@@ -344,7 +347,7 @@ def detect_and_crop_pillar(
 def analyze_video(
     video_path: str,
     languages: list[str] | None = None,
-    gpu: bool = False,
+    gpu: bool | None = None,
     n_frames: int = 10,
 ) -> dict:
     """
@@ -405,7 +408,7 @@ def analyze_video(
         for frame_idx, frame, _blur in frames_data:
             h, w = frame.shape[:2]
             # Skala frame jika terlalu besar agar OCR efisien
-            scale = min(1.0, 1600 / max(w, h, 1))
+            scale = min(1.0, 960 / max(w, h, 1))
             work_frame = cv2.resize(frame, (int(w * scale), int(h * scale))) if scale < 1.0 else frame
 
             # Coba membaca frame utama
@@ -558,3 +561,27 @@ def analyze_video(
 def is_available() -> bool:
     """Periksa ketersediaan EasyOCR."""
     return _EASYOCR_AVAILABLE
+
+
+def get_video_frame_b64(
+    video_path: str,
+    frame_idx: int = 0,
+    time_sec: float | None = None,
+    quality: int = 80,
+) -> str:
+    """Ambil satu frame dari video berdasarkan indeks frame atau timestamp detik dan encode ke base64 JPEG."""
+    cap = cv2.VideoCapture(video_path)
+    if not cap.isOpened():
+        return ""
+    try:
+        if time_sec is not None and time_sec > 0:
+            cap.set(cv2.CAP_PROP_POS_MSEC, time_sec * 1000.0)
+        elif frame_idx > 0:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, frame_idx)
+        ret, frame = cap.read()
+        if not ret or frame is None or frame.size == 0:
+            return ""
+        return _encode_jpeg_b64(frame, quality=quality)
+    finally:
+        cap.release()
+

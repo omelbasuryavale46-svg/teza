@@ -355,23 +355,26 @@ def create_slots_batch(id_area: int, slots: list[dict]) -> list[dict]:
         for slot in slots:
             nomor   = slot.get("nomor_slot", "").strip()
             polygon = slot.get("koordinat_poligon")
+            status  = slot.get("status_terkini") or slot.get("status") or "unknown"
             if not nomor:
                 continue
             cur.execute(
                 """
                 INSERT INTO slot_parkir (id_area, nomor_slot, koordinat_poligon, status_terkini)
-                VALUES (%s, %s, %s, 'unknown')
+                VALUES (%s, %s, %s, %s)
                 ON DUPLICATE KEY UPDATE
-                  koordinat_poligon = VALUES(koordinat_poligon)
+                  koordinat_poligon = VALUES(koordinat_poligon),
+                  status_terkini = VALUES(status_terkini)
                 """,
                 (
                     id_area,
                     nomor,
                     json.dumps(polygon) if polygon else None,
+                    status,
                 ),
             )
             id_slot = cur.lastrowid
-            created.append({"id_slot": id_slot, "nomor_slot": nomor})
+            created.append({"id_slot": id_slot, "nomor_slot": nomor, "status_terkini": status})
 
         # Update kapasitas area
         cur.execute(

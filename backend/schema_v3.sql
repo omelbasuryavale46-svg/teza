@@ -24,24 +24,4 @@ ALTER TABLE area_parkir
 ALTER TABLE sesi_pemrosesan
   ADD COLUMN IF NOT EXISTS video_path_saved    VARCHAR(500) NULL COMMENT 'Path file video yang tersimpan di server'    AFTER nama_file_video;
 
--- ── Verifikasi ───────────────────────────────────────────────
-SELECT
-  'area_parkir' AS tabel,
-  COLUMN_NAME,
-  DATA_TYPE,
-  IS_NULLABLE
-FROM information_schema.COLUMNS
-WHERE TABLE_SCHEMA = 'smart_parking_db'
-  AND TABLE_NAME   = 'area_parkir'
-  AND COLUMN_NAME IN ('lantai', 'blok', 'ocr_result', 'dibuat_dari_video')
-UNION ALL
-SELECT
-  'sesi_pemrosesan',
-  COLUMN_NAME,
-  DATA_TYPE,
-  IS_NULLABLE
-FROM information_schema.COLUMNS
-WHERE TABLE_SCHEMA = 'smart_parking_db'
-  AND TABLE_NAME   = 'sesi_pemrosesan'
-  AND COLUMN_NAME  = 'video_path_saved';
 

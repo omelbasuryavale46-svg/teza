@@ -85,6 +85,20 @@ export interface CreateDynamicAreaPayload {
 export interface DynamicSlotItem {
   nomor_slot:         string;
   koordinat_poligon?: number[][] | null;
+  status_terkini?:    SlotStatus;
+}
+
+export interface AutoDetectSlotItem {
+  nomor_slot: string;
+  points: number[][];
+  status: SlotStatus;
+}
+
+export interface AutoDetectSlotsResult {
+  slots: AutoDetectSlotItem[];
+  total: number;
+  terisi: number;
+  kosong: number;
 }
 
 export interface HistoryEntry {
