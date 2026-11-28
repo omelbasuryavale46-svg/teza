@@ -405,14 +405,14 @@ export default function SlotCalibrationEditor({
               type="button"
               onClick={() => setSelectedSlotIndex(idx)}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono font-medium border whitespace-nowrap transition-all ${isSelected
-                  ? 'bg-zinc-900 text-white border-zinc-900 shadow-sm'
-                  : isTerisi
-                    ? 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
-                    : isKosong
-                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
-                      : hasPolygon
-                        ? 'bg-blue-50 text-blue-800 border-blue-200 hover:bg-blue-100'
-                        : 'bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50'
+                ? 'bg-zinc-900 text-white border-zinc-900 shadow-sm'
+                : isTerisi
+                  ? 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
+                  : isKosong
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                    : hasPolygon
+                      ? 'bg-blue-50 text-blue-800 border-blue-200 hover:bg-blue-100'
+                      : 'bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50'
                 }`}
             >
               <span>{slot.nomor_slot}</span>
@@ -439,7 +439,7 @@ export default function SlotCalibrationEditor({
               frameImage
                 ? (frameImage.startsWith('data:') ? frameImage : `data:image/jpeg;base64,${frameImage}`)
                 : videoToken
-                  ? `http://192.168.1.11:5000/api/videos/${videoToken}/frame`
+                  ? `http://192.168.1.25:5069/api/videos/${videoToken}/frame`
                   : ''
             }
             alt="Frame Acuan Kalibrasi Slot"
@@ -640,8 +640,8 @@ export default function SlotCalibrationEditor({
               type="button"
               onClick={() => toggleSlotStatus(selectedSlotIndex)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${currentSlot.status === 'terisi'
-                  ? 'bg-red-50 text-red-700 border-red-300 hover:bg-red-100'
-                  : 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                ? 'bg-red-50 text-red-700 border-red-300 hover:bg-red-100'
+                : 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
                 }`}
             >
               <span>Ubah Status: {currentSlot.status === 'terisi' ? 'Terisi 🟥' : 'Kosong 🟩'}</span>

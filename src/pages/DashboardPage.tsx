@@ -197,7 +197,7 @@ export default function DashboardPage() {
         <div>
           <p className="text-sm font-semibold text-zinc-800">Backend Tidak Dapat Dijangkau</p>
           <p className="text-xs text-zinc-500 mt-1 max-w-sm">
-            Pastikan Flask backend berjalan di <code className="text-xs bg-zinc-100 px-1 rounded">192.168.1.11:5000</code>.
+            Pastikan Flask backend berjalan di <code className="text-xs bg-zinc-100 px-1 rounded">192.168.1.25:5069</code>.
           </p>
         </div>
         <button
@@ -263,18 +263,18 @@ export default function DashboardPage() {
               <div
                 key={step.key}
                 className={`flex items-center gap-2 p-2 rounded-lg border text-xs transition-colors ${isCurrent
-                    ? 'bg-zinc-900 border-zinc-900 text-white font-medium'
-                    : isDone
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                      : 'bg-zinc-50 border-zinc-200 text-zinc-400'
+                  ? 'bg-zinc-900 border-zinc-900 text-white font-medium'
+                  : isDone
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-zinc-50 border-zinc-200 text-zinc-400'
                   }`}
               >
                 <span
                   className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 ${isCurrent
-                      ? 'bg-white text-zinc-900'
-                      : isDone
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-zinc-200 text-zinc-600'
+                    ? 'bg-white text-zinc-900'
+                    : isDone
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-zinc-200 text-zinc-600'
                     }`}
                 >
                   {isDone ? '✓' : step.number}

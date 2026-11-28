@@ -43,5 +43,5 @@ OCR_LANGUAGES = [l.strip() for l in os.getenv("OCR_LANGUAGES", "en").split(",") 
 OCR_N_FRAMES  = int(os.getenv("OCR_N_FRAMES", "8"))          # frame yang dianalisis per video
 
 # ─── Flask ──────────────────────────────────────────────────
-FLASK_PORT  = int(os.getenv("FLASK_PORT", "5000"))
+FLASK_PORT  = int(os.getenv("FLASK_PORT", "5069"))
 FLASK_DEBUG = os.getenv("FLASK_DEBUG", "true").lower() == "true"
